@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { type Name, scanText } from './scanner.js';
+import { Definition, type Name, scanText, Section } from './scanner.js';
 
 const INCLUDE_RE = /^@include\s+(["'])(.+?)\1/;
 
@@ -14,6 +14,9 @@ export interface GrammarFile {
     names: Name[];
     definitions: vscode.DocumentSymbol[];
     includes: string[];
+    sections: Section[];
+    definitions_old: Definition[];
+    nameDefs: Name[];
 }
 
 // Holding Cmd while hovering calls provideDefinition on every mouse move, so
@@ -94,8 +97,9 @@ export class GrammarIndex {
     private async set(uri: vscode.Uri, text: string): Promise<void> {
         const includes = parseIncludes(text, uri).map((include) => include.uri);
         const previous = this.files.get(uri.toString())?.includes ?? [];
-        const { names, definitions } = scanText(text);
-        this.files.set(uri.toString(), { uri, names, definitions, includes: includes.map(String) });
+        const { names, definitions, sections, definitions_old } = scanText(text);
+        const nameDefs = names.filter((name) => name.isDefinition === true);
+        this.files.set(uri.toString(), { uri, names, definitions, includes: includes.map(String), sections, definitions_old, nameDefs });
         // Included files can live outside the workspace, where findFiles doesn't look.
         // Only try new includes, so that one pointing at a missing file isn't read
         // again on every keystroke.

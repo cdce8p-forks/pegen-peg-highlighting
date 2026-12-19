@@ -232,7 +232,7 @@
 			]
 		},
 		"token": {
-			"name": "constant.other.token.pegen",
+			"name": "keyword.constant.token.pegen",
 			"match": "\\b[A-Z][A-Z0-9_]*\\b"
 		},
 		"strings": {

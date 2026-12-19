@@ -36,7 +36,10 @@
         "grammars": [{
             "language": "pegen",
             "scopeName": "source.gram",
-            "path": "./syntaxes/pegen.tmLanguage.json"
+            "path": "./syntaxes/pegen.tmLanguage.json",
+            "embeddedLanguages": {
+                "meta.action.pegen": "c"
+            }
         }]
     },
     "devDependencies": {

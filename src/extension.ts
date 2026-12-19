@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { findIncludes, GrammarIndex } from './grammarIndex.js';
-import type { Name } from './scanner.js';
+import { findDefAndRuleFromPosition, isPegenSectionKind, type Name } from './scanner.js';
 
 class IncludeLinkProvider implements vscode.DocumentLinkProvider {
     async provideDocumentLinks(document: vscode.TextDocument): Promise<vscode.DocumentLink[]> {
@@ -9,7 +9,7 @@ class IncludeLinkProvider implements vscode.DocumentLinkProvider {
     }
 }
 
-class RuleProvider implements vscode.DefinitionProvider, vscode.ReferenceProvider, vscode.DocumentSymbolProvider {
+class RuleProvider implements vscode.DefinitionProvider, vscode.ReferenceProvider, vscode.DocumentSymbolProvider, vscode.CompletionItemProvider {
     constructor(private readonly index: GrammarIndex) {}
 
     async provideDefinition(
@@ -31,6 +31,13 @@ class RuleProvider implements vscode.DefinitionProvider, vscode.ReferenceProvide
         document: vscode.TextDocument,
     ): Promise<vscode.SymbolInformation[] | vscode.DocumentSymbol[]> {
         return this.findSymbols(document);
+    }
+
+    async provideCompletionItems(
+        document: vscode.TextDocument,
+        position: vscode.Position
+    ): Promise<vscode.CompletionItem[] | vscode.CompletionList<vscode.CompletionItem>> {
+        return this.findCompletionItems(document, position);
     }
 
     private async findNames(
@@ -65,6 +72,33 @@ class RuleProvider implements vscode.DefinitionProvider, vscode.ReferenceProvide
         }
         return this.index.get(document.uri)?.definitions ?? [];
     }
+
+    private async findCompletionItems(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+    ): Promise<vscode.CompletionItem[]> {
+        await this.index.ready;
+        if (!this.index.get(document.uri)) {
+            await this.index.updateDocument(document);
+        }
+
+        const sections = this.index.get(document.uri)!.sections;
+        const definitions_old = this.index.get(document.uri)!.definitions_old;
+        const found = sections.filter((section) => section.range.contains(position));
+        const res = findDefAndRuleFromPosition(definitions_old, position);
+
+        const items: vscode.CompletionItem[] = [];
+        if (found.length == 0 || found.length == 1 && isPegenSectionKind(found[0]!.kind)) {
+            for (const file of this.index.related(document.uri)) {
+                for (const n of file.nameDefs) {
+                    items.push(new vscode.CompletionItem(
+                        n.name, vscode.CompletionItemKind.Function
+                    ));
+                }
+            }
+        }
+        return items
+    }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -76,6 +110,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.languages.registerDefinitionProvider(selector, ruleProvider),
         vscode.languages.registerReferenceProvider(selector, ruleProvider),
         vscode.languages.registerDocumentSymbolProvider(selector, ruleProvider),
+        vscode.languages.registerCompletionItemProvider(selector, ruleProvider),
     );
 
     const updateFromDisk = (uri: vscode.Uri) => void index.updateFromDisk(uri);
